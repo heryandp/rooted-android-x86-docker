@@ -109,7 +109,7 @@ EMULATOR="${SDK_ROOT}/emulator/emulator"
 if [[ ! -x "${SDKMANAGER}" ]]; then
   step "Downloading Android SDK Command-Line Tools (Linux)"
   LATEST_ZIP="$(curl -fsSL --max-time 20 https://dl.google.com/android/repository/repository2-3.xml 2>/dev/null \
-    | grep -oE 'commandlinetools-linux-[0-9]+_latest\.zip' | tail -n 1 || true)"
+    | grep -oE 'commandlinetools-linux-[0-9]+_latest\.zip' | sort -t- -k3,3n | tail -n 1 || true)"
   LATEST_ZIP="${LATEST_ZIP:-commandlinetools-linux-11076708_latest.zip}"
   DL_URL="https://dl.google.com/android/repository/${LATEST_ZIP}"
   TMP_DIR="$(mktemp -d)"

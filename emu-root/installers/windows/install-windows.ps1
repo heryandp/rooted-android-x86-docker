@@ -62,9 +62,9 @@ function Get-LatestCmdlineToolsUrl {
     $fallback = "https://dl.google.com/android/repository/commandlinetools-win-11076708_latest.zip"
     try {
         $xmlText = (Invoke-WebRequest -Uri "https://dl.google.com/android/repository/repository2-3.xml" -UseBasicParsing -TimeoutSec 20).Content
-        $matches = [regex]::Matches($xmlText, "commandlinetools-win-\d+_latest\.zip")
+        $matches = [regex]::Matches($xmlText, "commandlinetools-win-(\d+)_latest\.zip")
         if ($matches.Count -gt 0) {
-            $latest = $matches[$matches.Count - 1].Value
+            $latest = ($matches | Sort-Object { [int]$_.Groups[1].Value } -Descending | Select-Object -First 1).Value
             return "https://dl.google.com/android/repository/$latest"
         }
     } catch {
@@ -116,7 +116,11 @@ function Ensure-CmdlineTools([string]$Root) {
     $destLatest = Join-Path $destBase "latest"
     New-Item -ItemType Directory -Path $destBase -Force | Out-Null
     if (Test-Path $destLatest) { Remove-Item $destLatest -Recurse -Force }
-    Move-Item -Path (Join-Path $extractTmp "cmdline-tools") -Destination $destLatest
+    $extractedDir = Join-Path $extractTmp "cmdline-tools"
+    if (-not (Test-Path $extractedDir)) {
+        $extractedDir = Join-Path $extractTmp "tools"
+    }
+    Move-Item -Path $extractedDir -Destination $destLatest
 
     Remove-Item $zipPath -Force -ErrorAction SilentlyContinue
     Remove-Item $extractTmp -Recurse -Force -ErrorAction SilentlyContinue
