@@ -16,7 +16,11 @@
 #>
 [CmdletBinding()]
 param(
-    [string]$SdkRoot = $(if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA "Android\Sdk" }),
+    [string]$SdkRoot = $(
+        if ($env:ANDROID_HOME) { $env:ANDROID_HOME }
+        elseif ($env:LOCALAPPDATA -match "\s") { "C:\Android\Sdk" }
+        else { Join-Path $env:LOCALAPPDATA "Android\Sdk" }
+    ),
     [string]$AvdName = "Pixel_7_API_31_Rooted",
     [int]$ApiLevel = 31,
     [int]$RamMB = 4096,
@@ -160,6 +164,10 @@ Write-Host "============================================================" -Foreg
 
 Ensure-Java
 
+if ($SdkRoot -match "\s") {
+    Write-Warn "SdkRoot '$SdkRoot' contains spaces; Android SDK tools / rootAVD may fail. Consider passing -SdkRoot C:\Android\Sdk."
+}
+
 $env:ANDROID_HOME = $SdkRoot
 $env:ANDROID_SDK_ROOT = $SdkRoot
 [Environment]::SetEnvironmentVariable("ANDROID_HOME", $SdkRoot, "User")
@@ -171,8 +179,8 @@ $emuExe = Join-Path $SdkRoot "emulator\emulator.exe"
 $sysImagePkg = "system-images;android-$ApiLevel;google_apis_playstore;x86_64"
 
 Write-Step "Accepting Android SDK licenses and installing packages"
-("y`n" * 20) | & $sdkmanager --sdk_root="$SdkRoot" --licenses | Out-Null
-& $sdkmanager --sdk_root="$SdkRoot" "platform-tools" "emulator" "platforms;android-$ApiLevel" $sysImagePkg
+("y`n" * 20) | & $sdkmanager "--sdk_root=$SdkRoot" --licenses | Out-Null
+& $sdkmanager "--sdk_root=$SdkRoot" "platform-tools" "emulator" "platforms;android-$ApiLevel" $sysImagePkg
 
 Write-Step "Configuring User PATH and environment variables"
 Ensure-UserPath (Join-Path $SdkRoot "platform-tools")
@@ -181,7 +189,17 @@ Ensure-UserPath (Join-Path $SdkRoot "cmdline-tools\latest\bin")
 [Environment]::SetEnvironmentVariable("ADB_PATH", $adbExe, "User")
 
 Write-Step "Creating AVD '$AvdName'"
-$avdHome = if ($env:ANDROID_AVD_HOME) { $env:ANDROID_AVD_HOME } else { Join-Path $env:USERPROFILE ".android\avd" }
+if ($env:ANDROID_AVD_HOME) {
+    $avdHome = $env:ANDROID_AVD_HOME
+} elseif ($env:USERPROFILE -match "\s") {
+    $avdHome = "C:\Android\avd"
+    Write-Warn "User profile path contains spaces; using space-safe AVD directory '$avdHome'."
+} else {
+    $avdHome = Join-Path $env:USERPROFILE ".android\avd"
+}
+$env:ANDROID_AVD_HOME = $avdHome
+[Environment]::SetEnvironmentVariable("ANDROID_AVD_HOME", $avdHome, "User")
+New-Item -ItemType Directory -Path $avdHome -Force | Out-Null
 $avdDir = Join-Path $avdHome "$AvdName.avd"
 
 if ((Test-Path $avdDir) -and (-not $ForceRecreateAvd)) {
@@ -234,7 +252,7 @@ if (-not $SkipRoot) {
         if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
             Write-Warn "git is not installed. Skipping automatic rootAVD patching; install git and run rootAVD manually."
         } else {
-            $rootAvdDir = Join-Path $env:USERPROFILE "AndroidTools\rootAVD"
+            $rootAvdDir = if ($env:USERPROFILE -match "\s") { "C:\Android\rootAVD" } else { Join-Path $env:USERPROFILE "AndroidTools\rootAVD" }
             if (-not (Test-Path $rootAvdDir)) {
                 New-Item -ItemType Directory -Path (Split-Path -Parent $rootAvdDir) -Force | Out-Null
                 git clone --depth 1 https://gitlab.com/newbit/rootAVD.git $rootAvdDir
