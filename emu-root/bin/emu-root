@@ -33,22 +33,36 @@ EMULATOR="${SDK}/emulator/emulator"
 BOOT_TIMEOUT="${EMU_ROOT_TIMEOUT:-180}"
 EXTRA_ARGS=()
 ACTION="start"
+PRESET=""
+OPT_RAM=""
+OPT_CORES=""
+OPT_STORAGE=""
 
 usage() {
   cat <<EOF
 Usage: emu-root [OPTIONS] [EXTRA_EMULATOR_ARGS...]
 
 Options:
-  --avd <name>    Use a custom AVD name (default: ${AVD})
-  --headless      Start emulator without window/audio (-no-window -no-audio)
-  --wipe          Wipe user data before booting (-wipe-data)
-  --status        Show SDK paths, architecture, KVM/HVF status, and ADB devices
-  --stop          Stop the currently running emulator
-  --shell         Open an interactive ADB shell on the emulator
-  --root          Open a Magisk root shell (adb -e shell su)
-  --list          List available AVDs
-  --setup         Run bundled Ubuntu/Debian user setup helper (if installed via .deb)
-  -h, --help      Show this help message
+  --avd <name>      Use a custom AVD name (default: ${AVD})
+  --preset <name>   Apply hardware preset before boot (low|medium|high|ultra)
+  --ram <MB>        Set AVD RAM in MB before boot (e.g. 6144)
+  --cores <N>       Set AVD CPU cores before boot (e.g. 6)
+  --storage <size>  Set AVD data partition size before boot (e.g. 16G)
+  --headless        Start emulator without window/audio (-no-window -no-audio)
+  --wipe            Wipe user data before booting (-wipe-data)
+  --status          Show SDK paths, architecture, KVM/HVF status, and ADB devices
+  --stop            Stop the currently running emulator
+  --shell           Open an interactive ADB shell on the emulator
+  --root            Open a Magisk root shell (adb -e shell su)
+  --list            List available AVDs
+  --setup           Run bundled Ubuntu/Debian user setup helper (if installed via .deb)
+  -h, --help        Show this help message
+
+Presets (applied before boot):
+  low     2048 MB RAM, 2 cores, 4G storage
+  medium  4096 MB RAM, 4 cores, 8G storage
+  high    6144 MB RAM, 6 cores, 16G storage
+  ultra   8192 MB RAM, 6 cores, 32G storage
 
 Environment Variables:
   ANDROID_HOME      Android SDK path (detected: ${SDK})
@@ -91,6 +105,26 @@ while [[ $# -gt 0 ]]; do
     --avd)
       [[ $# -ge 2 ]] || { echo "[ERROR] --avd requires an AVD name." >&2; exit 1; }
       AVD="$2"
+      shift 2
+      ;;
+    --preset)
+      [[ $# -ge 2 ]] || { echo "[ERROR] --preset requires a preset name (low|medium|high|ultra)." >&2; exit 1; }
+      PRESET="$2"
+      shift 2
+      ;;
+    --ram)
+      [[ $# -ge 2 ]] || { echo "[ERROR] --ram requires a value in MB (e.g. 6144)." >&2; exit 1; }
+      OPT_RAM="$2"
+      shift 2
+      ;;
+    --cores)
+      [[ $# -ge 2 ]] || { echo "[ERROR] --cores requires a core count (e.g. 6)." >&2; exit 1; }
+      OPT_CORES="$2"
+      shift 2
+      ;;
+    --storage)
+      [[ $# -ge 2 ]] || { echo "[ERROR] --storage requires a size (e.g. 16G)." >&2; exit 1; }
+      OPT_STORAGE="$2"
       shift 2
       ;;
     --headless)
@@ -190,6 +224,53 @@ if "${ADB}" devices | grep -qE '^emulator-[0-9]+[[:space:]]+device$'; then
   echo "Emulator is already running:"
   "${ADB}" devices -l
   exit 0
+fi
+
+set_ini_key() {
+  local file="$1" key="$2" val="$3"
+  local tmp="${file}.tmp.$$"
+  awk -v k="$key" -v v="$val" '
+    BEGIN { found = 0 }
+    {
+      eq = index($0, "=")
+      if (eq > 0) {
+        lhs = substr($0, 1, eq - 1)
+        gsub(/^[[:space:]]+|[[:space:]]+$/, "", lhs)
+        if (lhs == k) {
+          print k " = " v
+          found = 1
+          next
+        }
+      }
+      print
+    }
+    END { if (!found) print k " = " v }
+  ' "$file" > "$tmp" && mv "$tmp" "$file"
+}
+
+if [[ -n "${PRESET}" ]]; then
+  case "${PRESET}" in
+    low)    P_RAM=2048; P_CORES=2; P_STORAGE="4G" ;;
+    medium) P_RAM=4096; P_CORES=4; P_STORAGE="8G" ;;
+    high)   P_RAM=6144; P_CORES=6; P_STORAGE="16G" ;;
+    ultra)  P_RAM=8192; P_CORES=6; P_STORAGE="32G" ;;
+    *) echo "[ERROR] Unknown preset '${PRESET}'. Use: low, medium, high, ultra." >&2; exit 1 ;;
+  esac
+  : "${OPT_RAM:=${P_RAM}}"
+  : "${OPT_CORES:=${P_CORES}}"
+  : "${OPT_STORAGE:=${P_STORAGE}}"
+fi
+
+if [[ -n "${OPT_RAM}${OPT_CORES}${OPT_STORAGE}" ]]; then
+  CONFIG_INI="${ANDROID_AVD_HOME}/${AVD}.avd/config.ini"
+  if [[ -f "${CONFIG_INI}" ]]; then
+    [[ -n "${OPT_RAM}" ]]     && set_ini_key "${CONFIG_INI}" "hw.ramSize" "${OPT_RAM}"
+    [[ -n "${OPT_CORES}" ]]   && set_ini_key "${CONFIG_INI}" "hw.cpu.ncore" "${OPT_CORES}"
+    [[ -n "${OPT_STORAGE}" ]] && set_ini_key "${CONFIG_INI}" "disk.dataPartition.size" "${OPT_STORAGE}"
+    echo "Updated ${AVD} config (RAM=${OPT_RAM:-unchanged} MB, Cores=${OPT_CORES:-unchanged}, Storage=${OPT_STORAGE:-unchanged})"
+  else
+    echo "[WARN] AVD config not found at ${CONFIG_INI}; skipping hardware config update." >&2
+  fi
 fi
 
 # Clean stale crash directories

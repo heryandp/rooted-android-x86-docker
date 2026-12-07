@@ -11,6 +11,8 @@
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File .\install-windows.ps1
+  powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -Preset high
+  powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -RamMB 6144 -DataSize 16G
   powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -SkipRoot
   powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -AvdName "My_Pixel_Root" -RamMB 4096 -Cores 4
 #>
@@ -23,6 +25,8 @@ param(
     ),
     [string]$AvdName = "Pixel_7_API_31_Rooted",
     [int]$ApiLevel = 31,
+    [ValidateSet("low", "medium", "high", "ultra")]
+    [string]$Preset = "medium",
     [int]$RamMB = 4096,
     [int]$Cores = 4,
     [string]$DataSize = "8G",
@@ -33,6 +37,17 @@ param(
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+
+$presetTable = @{
+    low    = @{ RamMB = 2048; Cores = 2; DataSize = "4G" }
+    medium = @{ RamMB = 4096; Cores = 4; DataSize = "8G" }
+    high   = @{ RamMB = 6144; Cores = 6; DataSize = "16G" }
+    ultra  = @{ RamMB = 8192; Cores = 6; DataSize = "32G" }
+}
+$p = $presetTable[$Preset.ToLower()]
+if (-not $PSBoundParameters.ContainsKey("RamMB"))    { $RamMB = $p.RamMB }
+if (-not $PSBoundParameters.ContainsKey("Cores"))    { $Cores = $p.Cores }
+if (-not $PSBoundParameters.ContainsKey("DataSize")) { $DataSize = $p.DataSize }
 
 function Write-Step([string]$Message) {
     Write-Host "`n==> $Message" -ForegroundColor Cyan

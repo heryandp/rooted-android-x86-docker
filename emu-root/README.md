@@ -17,6 +17,38 @@ Cross-platform CLI launcher and automated installer for running a rooted **Andro
 
 ---
 
+## Hardware Presets & Custom RAM / Storage
+
+You can pick a preset or custom RAM/CPU/storage either **during installation** or **before booting** with `emu-root`. Explicit `--ram`, `--cores`, and `--storage` flags override the selected preset.
+
+| Preset | RAM | CPU Cores | Storage (`disk.dataPartition.size`) |
+|---|---|---|---|
+| `low` | 2048 MB | 2 | `4G` |
+| `medium` *(default)* | 4096 MB | 4 | `8G` |
+| `high` | 6144 MB | 6 | `16G` |
+| `ultra` | 8192 MB | 6 | `32G` |
+
+**During installation:**
+```powershell
+# Windows
+.\install-windows.ps1 -Preset high
+.\install-windows.ps1 -RamMB 6144 -Cores 6 -DataSize 16G
+```
+```bash
+# Ubuntu / macOS
+./install-ubuntu.sh --preset high
+./install-macos.sh --ram 8192 --cores 6 --storage 32G
+```
+
+**Before boot via `emu-root`:**
+```bash
+emu-root --preset high
+emu-root --ram 6144 --storage 16G
+```
+> **Note:** Increasing storage applies automatically on next boot; shrinking storage below existing data requires `--wipe`.
+
+---
+
 ## Installation
 
 ### 1. Windows (PowerShell)

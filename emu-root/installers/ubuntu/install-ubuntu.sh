@@ -8,9 +8,13 @@ set -euo pipefail
 
 AVD_NAME="${EMU_ROOT_AVD:-Pixel_7_API_31_Rooted}"
 API_LEVEL="${EMU_ROOT_API:-31}"
+PRESET="${EMU_ROOT_PRESET:-}"
 RAM_MB="${EMU_ROOT_RAM:-4096}"
 CORES="${EMU_ROOT_CORES:-4}"
 DATA_SIZE="${EMU_ROOT_DATA_SIZE:-8G}"
+SET_RAM=0
+SET_CORES=0
+SET_STORAGE=0
 SKIP_ROOT=0
 SKIP_APT=0
 FORCE_RECREATE=0
@@ -21,8 +25,10 @@ Usage: ./install-ubuntu.sh [OPTIONS]
 
 Options:
   --avd <name>       AVD name (default: ${AVD_NAME})
+  --preset <name>    Hardware preset: low, medium, high, ultra
   --ram <MB>         RAM in MB (default: ${RAM_MB})
   --cores <N>        CPU cores (default: ${CORES})
+  --storage <size>   Data partition size, e.g. 8G, 16G (default: ${DATA_SIZE})
   --skip-root        Skip automatic rootAVD Magisk patching
   --skip-apt         Skip apt-get dependency installation
   --force-recreate   Recreate AVD if it already exists
@@ -33,8 +39,10 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --avd) AVD_NAME="$2"; shift 2 ;;
-    --ram) RAM_MB="$2"; shift 2 ;;
-    --cores) CORES="$2"; shift 2 ;;
+    --preset) PRESET="$2"; shift 2 ;;
+    --ram) RAM_MB="$2"; SET_RAM=1; shift 2 ;;
+    --cores) CORES="$2"; SET_CORES=1; shift 2 ;;
+    --storage|--data-size) DATA_SIZE="$2"; SET_STORAGE=1; shift 2 ;;
     --skip-root) SKIP_ROOT=1; shift ;;
     --skip-apt) SKIP_APT=1; shift ;;
     --force-recreate) FORCE_RECREATE=1; shift ;;
@@ -42,6 +50,19 @@ while [[ $# -gt 0 ]]; do
     *) echo "[ERROR] Unknown option: $1" >&2; usage; exit 1 ;;
   esac
 done
+
+if [[ -n "${PRESET}" ]]; then
+  case "${PRESET}" in
+    low)    P_RAM=2048; P_CORES=2; P_STORAGE="4G" ;;
+    medium) P_RAM=4096; P_CORES=4; P_STORAGE="8G" ;;
+    high)   P_RAM=6144; P_CORES=6; P_STORAGE="16G" ;;
+    ultra)  P_RAM=8192; P_CORES=6; P_STORAGE="32G" ;;
+    *) echo "[ERROR] Unknown preset '${PRESET}'. Use: low, medium, high, ultra." >&2; exit 1 ;;
+  esac
+  [[ "${SET_RAM}" -eq 0 ]] && RAM_MB="${P_RAM}"
+  [[ "${SET_CORES}" -eq 0 ]] && CORES="${P_CORES}"
+  [[ "${SET_STORAGE}" -eq 0 ]] && DATA_SIZE="${P_STORAGE}"
+fi
 
 step() { printf '\n\033[1;36m==> %s\033[0m\n' "$*"; }
 ok()   { printf '\033[1;32m[OK]\033[0m %s\n' "$*"; }
